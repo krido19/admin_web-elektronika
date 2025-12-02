@@ -25,11 +25,47 @@ This project aims to bridge the gap between traditional Javanese script and mode
 *   **🔐 Role-Based Access Control (RBAC):**
     *   **User:** Standard access to learning tools.
     *   **Admin:** Manage access codes, view statistics, update app settings.
-    *   **Superadmin:** Full system control.
+    *   **Superadmin:** Full system control (User Management, Passwords, etc.).
 *   **📷 OCR & Translation:** Scan Aksara Jawa from images and translate them.
 *   **🎟️ Access Code System:** Secure signup flow requiring valid generated codes.
 *   **⚙️ Dynamic Settings:** Remote configuration of app pricing and other variables.
 *   **🌗 Dark/Light Mode:** Fully responsive UI with theme support.
+
+---
+
+## 🚨 Superadmin & Troubleshooting Guide (IMPORTANT)
+
+This section details the specific solutions implemented for Superadmin access, performance optimization, and database errors.
+
+### 1. Creating a Superadmin (Manual Method)
+Since the app's signup flow defaults to 'user', creating a Superadmin requires direct database access.
+
+**Steps:**
+1.  Open Supabase SQL Editor.
+2.  Run the contents of `create_superadmin.sql`.
+    *   This creates a user `super.admin.final@gmail.com` with password `password123`.
+    *   **Crucial:** It sets `raw_user_meta_data` to `{"role": "superadmin"}`. This is required for the "Instant Load" feature.
+
+### 2. "Slow Connection" / "Downgrade" Issue
+**Problem:**
+The app was previously waiting for a database query to confirm the user's role. On slow networks (or cloud latency), this query would time out, causing the app to "downgrade" the user to a regular role or show a loading spinner indefinitely.
+
+**Solution: Instant Load via Metadata**
+We optimized `AuthContext.jsx` to read the role directly from the user's session metadata (`session.user.user_metadata.role`).
+*   **Result:** The dashboard opens **instantly** on refresh.
+*   **Verification:** The app still checks the database in the background to ensure security, but it doesn't block the UI.
+*   **Fix for Stale Sessions:** If you are stuck loading, **Logout and Login again**. This refreshes the session metadata.
+
+### 3. Dashboard Error 400 (Bad Request)
+**Problem:**
+The Superadmin Dashboard failed to load the "Used By" column, showing a 400 error. This was because the `access_codes` table referenced `auth.users` (which is private) instead of `public.profiles`.
+
+**Solution:**
+We updated the Foreign Key relationship using `fix_relationships.sql`.
+*   **Old FK:** `access_codes.used_by` -> `auth.users.id` (Inaccessible via API)
+*   **New FK:** `access_codes.used_by` -> `public.profiles.id` (Accessible)
+
+---
 
 ## 🗄️ Database Schema
 
@@ -47,7 +83,7 @@ Manages VIP access codes for user registration.
 *   `code` (Text, PK): The unique access code.
 *   `created_by` (UUID): Admin who generated the code.
 *   `is_used` (Boolean): Status of the code.
-*   `used_by` (UUID): User who claimed the code.
+*   `used_by` (UUID): User who claimed the code (References `profiles`).
 
 ### `app_settings`
 Global application configuration.
@@ -89,9 +125,9 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ### Supabase Setup
 
 Run the provided SQL migration files in your Supabase SQL Editor:
-1.  `supabase_setup.sql`: Creates tables and policies.
-2.  `migration_access_code.sql`: Functions for code generation.
-3.  `migration_settings.sql`: Settings table setup.
+1.  `full_setup.sql`: Creates tables, policies, and triggers.
+2.  `setup_admin_rpc.sql`: Adds secure password update function.
+3.  `fix_relationships.sql`: Fixes dashboard foreign key errors.
 
 ## 💻 Development
 
@@ -168,7 +204,9 @@ We have documented specific solutions for common build environment issues.
 │   ├── lib/              # Supabase client & utilities
 │   ├── App.jsx           # Main application entry
 │   └── main.jsx          # DOM rendering
-├── supabase_setup.sql    # Database schema definitions
+├── full_setup.sql        # Main database schema
+├── setup_admin_rpc.sql   # Admin functions
+├── fix_relationships.sql # Dashboard fixes
 ├── capacitor.config.json # Capacitor configuration
 └── package.json          # Dependencies and scripts
 ```
