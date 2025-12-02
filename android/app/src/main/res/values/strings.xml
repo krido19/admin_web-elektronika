@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VipAccessApp</string>
+    <string name="title_activity_main">VipAccessApp</string>
+    <string name="package_name">com.vipaccess.app</string>
+    <string name="custom_url_scheme">com.vipaccess.app</string>
+</resources>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Redirecting...</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            text-align: center;
+            padding: 20px;
+        }
+        .loader {
+            border: 4px solid #e5e7eb;
+            border-top: 4px solid #4f46e5;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .btn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            background-color: #4f46e5;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div class="loader"></div>
+    <h2>Verifying your email...</h2>
+    <p>Please wait while we redirect you to the app.</p>
+    
+    <a id="manual-link" href="#" class="btn">Open App Manually</a>
+
+    <script>
+        // Configuration
+        // IMPORTANT: You must add this scheme to your AndroidManifest.xml
+        const APP_SCHEME = "com.vipaccess.app"; 
+        const APP_HOST = "auth/callback"; // The path your app listens to
+
+        function redirect() {
+            // Get the hash or query parameters from Supabase
+            const hash = window.location.hash;
+            const query = window.location.search;
+            
+            // Combine them to pass to the app
+            // Example: com.vipaccess.app://auth/callback#access_token=...&...
+            const deepLink = `${APP_SCHEME}://${APP_HOST}${query}${hash}`;
+
+            console.log("Redirecting to:", deepLink);
+
+            // Set the manual link href just in case
+            document.getElementById('manual-link').href = deepLink;
+
+            // Attempt to open the app
+            window.location.href = deepLink;
+
+            // Fallback: If app doesn't open after a few seconds, show a message
+            setTimeout(() => {
+                document.querySelector('p').innerText = "If the app didn't open, please click the button below.";
+            }, 2000);
+        }
+
+        // Run on load
+        window.onload = redirect;
+    </script>
+</body>
+</html>
