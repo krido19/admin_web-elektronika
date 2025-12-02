@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { supabase } from '../supabase';
+import { supabase, supabaseUrl, supabaseKey } from '../supabase';
+import { createClient } from '@supabase/supabase-js';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import ThemeToggle from '../components/ThemeToggle';
-import { Trash2, Copy, RefreshCw, Eye, EyeOff } from 'lucide-react';
+import { Trash2, Copy, RefreshCw, Eye, EyeOff, Plus, Edit, X } from 'lucide-react';
 
 const DashboardSuperadmin = () => {
     const { user, logout } = useAuth();
@@ -14,6 +15,13 @@ const DashboardSuperadmin = () => {
     const [loading, setLoading] = useState(false);
     const [priceLoading, setPriceLoading] = useState(false);
     const [showPasswords, setShowPasswords] = useState({}); // Map of userId -> boolean
+
+    // Modal State
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [modalMode, setModalMode] = useState('add'); // 'add' or 'edit'
+    const [selectedUser, setSelectedUser] = useState(null);
+    const [formData, setFormData] = useState({ email: '', password: '', role: 'user' });
+    const [modalLoading, setModalLoading] = useState(false);
 
     useEffect(() => {
         fetchCodes();
@@ -81,6 +89,68 @@ const DashboardSuperadmin = () => {
         setShowPasswords(prev => ({ ...prev, [userId]: !prev[userId] }));
     };
 
+    // --- User Management Logic ---
+
+    const openAddModal = () => {
+        setModalMode('add');
+        setFormData({ email: '', password: '', role: 'user' });
+        setIsModalOpen(true);
+    };
+
+    const openEditModal = (u) => {
+        setModalMode('edit');
+        setSelectedUser(u);
+        setFormData({ email: u.email, password: u.plain_password || '', role: u.role });
+        setIsModalOpen(true);
+    };
+
+    const handleSaveUser = async (e) => {
+        e.preventDefault();
+        setModalLoading(true);
+
+        try {
+            if (modalMode === 'add') {
+                // Create a temporary client to avoid logging out the superadmin
+                const tempClient = createClient(supabaseUrl, supabaseKey);
+
+                const { data, error } = await tempClient.auth.signUp({
+                    email: formData.email,
+                    password: formData.password,
+                    options: {
+                        data: {
+                            role: formData.role,
+                            plain_password: formData.password
+                        }
+                    }
+                });
+
+                if (error) throw error;
+                if (!data.user) throw new Error('Failed to create user');
+
+                alert('User created successfully!');
+
+            } else {
+                // Edit existing user using RPC
+                const { error } = await supabase.rpc('update_user_credentials', {
+                    target_user_id: selectedUser.id,
+                    new_password: formData.password,
+                    new_role: formData.role
+                });
+
+                if (error) throw error;
+                alert('User updated successfully!');
+            }
+
+            setIsModalOpen(false);
+            fetchUsers();
+
+        } catch (err) {
+            alert('Error: ' + err.message);
+        } finally {
+            setModalLoading(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-6 transition-colors duration-300">
             <div className="flex justify-between items-center mb-8">
@@ -121,9 +191,14 @@ const DashboardSuperadmin = () => {
 
             {/* User Passwords Section (Superadmin Only) */}
             <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden mb-8 border border-rose-200 dark:border-rose-900/30">
-                <div className="p-6 border-b border-gray-100 dark:border-gray-700 bg-rose-50 dark:bg-rose-900/10">
-                    <h2 className="text-lg font-bold text-rose-700 dark:text-rose-400">User Credentials Database</h2>
-                    <p className="text-xs text-rose-500">Confidential Information</p>
+                <div className="p-6 border-b border-gray-100 dark:border-gray-700 bg-rose-50 dark:bg-rose-900/10 flex justify-between items-center">
+                    <div>
+                        <h2 className="text-lg font-bold text-rose-700 dark:text-rose-400">User Credentials Database</h2>
+                        <p className="text-xs text-rose-500">Confidential Information</p>
+                    </div>
+                    <Button onClick={openAddModal} className="flex items-center gap-2 text-sm bg-rose-600 hover:bg-rose-700">
+                        <Plus size={16} /> Add User
+                    </Button>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
@@ -132,6 +207,7 @@ const DashboardSuperadmin = () => {
                                 <th className="p-4">Email</th>
                                 <th className="p-4">Role</th>
                                 <th className="p-4">Password</th>
+                                <th className="p-4">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -139,7 +215,12 @@ const DashboardSuperadmin = () => {
                                 <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                                     <td className="p-4 text-gray-900 dark:text-white">{u.email}</td>
                                     <td className="p-4">
-                                        <span className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-xs">{u.role}</span>
+                                        <span className={`px-2 py-1 rounded text-xs font-medium ${u.role === 'superadmin'
+                                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
+                                                : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+                                            }`}>
+                                            {u.role}
+                                        </span>
                                     </td>
                                     <td className="p-4 flex items-center gap-2">
                                         <span className="font-mono text-sm text-gray-600 dark:text-gray-400">
@@ -150,6 +231,15 @@ const DashboardSuperadmin = () => {
                                             className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                                         >
                                             {showPasswords[u.id] ? <EyeOff size={16} /> : <Eye size={16} />}
+                                        </button>
+                                    </td>
+                                    <td className="p-4">
+                                        <button
+                                            onClick={() => openEditModal(u)}
+                                            className="p-2 text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400"
+                                            title="Edit User"
+                                        >
+                                            <Edit size={18} />
                                         </button>
                                     </td>
                                 </tr>
@@ -208,6 +298,61 @@ const DashboardSuperadmin = () => {
                     </table>
                 </div>
             </div>
+
+            {/* Add/Edit User Modal */}
+            {isModalOpen && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+                    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+                        <div className="p-6 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
+                            <h3 className="text-xl font-bold text-gray-900 dark:text-white">
+                                {modalMode === 'add' ? 'Add New User' : 'Edit User'}
+                            </h3>
+                            <button onClick={() => setIsModalOpen(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                                <X size={24} />
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveUser} className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
+                                <Input
+                                    type="email"
+                                    required
+                                    value={formData.email}
+                                    onChange={e => setFormData({ ...formData, email: e.target.value })}
+                                    disabled={modalMode === 'edit'} // Email cannot be changed easily
+                                    className={modalMode === 'edit' ? 'opacity-50 cursor-not-allowed' : ''}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
+                                <Input
+                                    type="text"
+                                    required
+                                    value={formData.password}
+                                    onChange={e => setFormData({ ...formData, password: e.target.value })}
+                                    placeholder="Enter password"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role</label>
+                                <select
+                                    value={formData.role}
+                                    onChange={e => setFormData({ ...formData, role: e.target.value })}
+                                    className="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                >
+                                    <option value="user">User</option>
+                                    <option value="superadmin">Superadmin</option>
+                                </select>
+                            </div>
+                            <div className="pt-4">
+                                <Button type="submit" disabled={modalLoading} className="w-full">
+                                    {modalLoading ? 'Saving...' : 'Save User'}
+                                </Button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
