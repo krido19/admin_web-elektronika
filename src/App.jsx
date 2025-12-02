@@ -9,6 +9,7 @@ import DashboardUser from './pages/DashboardUser';
 import DashboardAdmin from './pages/DashboardAdmin';
 import DashboardSuperadmin from './pages/DashboardSuperadmin';
 import SeedUsers from './pages/SeedUsers';
+import TestPage from './pages/TestPage';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user, role, loading, roleLoading, authError } = useAuth();
@@ -79,6 +80,12 @@ function App() {
             <Route path="/signup" element={<Signup />} />
             <Route path="/get-access" element={<AccessCodeInfo />} />
             <Route path="/seed" element={<SeedUsers />} />
+
+            <Route path="/test" element={
+              <ProtectedRoute allowedRoles={['user', 'admin', 'superadmin']}>
+                <TestPage />
+              </ProtectedRoute>
+            } />
 
             <Route path="/dashboard" element={
               <ProtectedRoute>

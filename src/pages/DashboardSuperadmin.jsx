@@ -111,7 +111,11 @@ const DashboardSuperadmin = () => {
         try {
             if (modalMode === 'add') {
                 // Create a temporary client to avoid logging out the superadmin
-                const tempClient = createClient(supabaseUrl, supabaseKey);
+                const tempClient = createClient(supabaseUrl, supabaseKey, {
+                    auth: {
+                        persistSession: false // Prevent overwriting the current session
+                    }
+                });
 
                 const { data, error } = await tempClient.auth.signUp({
                     email: formData.email,
@@ -127,7 +131,7 @@ const DashboardSuperadmin = () => {
                 if (error) throw error;
                 if (!data.user) throw new Error('Failed to create user');
 
-                alert('User created successfully!');
+                alert('✅ User created successfully!');
 
             } else {
                 // Edit existing user using RPC
@@ -138,29 +142,62 @@ const DashboardSuperadmin = () => {
                 });
 
                 if (error) throw error;
-                alert('User updated successfully!');
+                alert('✅ User updated successfully!');
             }
 
             setIsModalOpen(false);
             fetchUsers();
 
         } catch (err) {
-            alert('Error: ' + err.message);
+            alert('❌ Error: ' + err.message);
         } finally {
             setModalLoading(false);
         }
     };
 
+    // Delete Modal State
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [userToDelete, setUserToDelete] = useState(null);
+
+    const handleDeleteClick = (userId) => {
+        setUserToDelete(userId);
+        setIsDeleteModalOpen(true);
+    };
+
+    const confirmDeleteUser = async () => {
+        if (!userToDelete) return;
+        setModalLoading(true);
+
+        try {
+            console.log('Calling delete_user RPC for:', userToDelete);
+            const { error } = await supabase.rpc('delete_user', {
+                target_user_id: userToDelete
+            });
+
+            if (error) throw error;
+
+            alert('✅ User deleted successfully!');
+            fetchUsers();
+            setIsDeleteModalOpen(false);
+        } catch (err) {
+            console.error('Error deleting:', err);
+            alert('❌ Error deleting user: ' + err.message);
+        } finally {
+            setModalLoading(false);
+            setUserToDelete(null);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-6 transition-colors duration-300">
-            <div className="flex justify-between items-center mb-8">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Superadmin Dashboard</h1>
                     <p className="text-sm text-rose-600 dark:text-rose-400">Full System Access</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 w-full md:w-auto">
                     <ThemeToggle />
-                    <Button variant="secondary" onClick={logout}>Logout</Button>
+                    <Button variant="secondary" onClick={logout} className="flex-1 md:flex-none justify-center">Logout</Button>
                 </div>
             </div>
 
@@ -191,12 +228,12 @@ const DashboardSuperadmin = () => {
 
             {/* User Passwords Section (Superadmin Only) */}
             <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden mb-8 border border-rose-200 dark:border-rose-900/30">
-                <div className="p-6 border-b border-gray-100 dark:border-gray-700 bg-rose-50 dark:bg-rose-900/10 flex justify-between items-center">
+                <div className="p-6 border-b border-gray-100 dark:border-gray-700 bg-rose-50 dark:bg-rose-900/10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
                         <h2 className="text-lg font-bold text-rose-700 dark:text-rose-400">User Credentials Database</h2>
                         <p className="text-xs text-rose-500">Confidential Information</p>
                     </div>
-                    <Button onClick={openAddModal} className="flex items-center gap-2 text-sm bg-rose-600 hover:bg-rose-700">
+                    <Button onClick={openAddModal} className="flex items-center justify-center gap-2 text-sm bg-rose-600 hover:bg-rose-700 w-full md:w-auto">
                         <Plus size={16} /> Add User
                     </Button>
                 </div>
@@ -216,8 +253,8 @@ const DashboardSuperadmin = () => {
                                     <td className="p-4 text-gray-900 dark:text-white">{u.email}</td>
                                     <td className="p-4">
                                         <span className={`px-2 py-1 rounded text-xs font-medium ${u.role === 'superadmin'
-                                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
-                                                : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+                                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
+                                            : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
                                             }`}>
                                             {u.role}
                                         </span>
@@ -233,7 +270,7 @@ const DashboardSuperadmin = () => {
                                             {showPasswords[u.id] ? <EyeOff size={16} /> : <Eye size={16} />}
                                         </button>
                                     </td>
-                                    <td className="p-4">
+                                    <td className="p-4 flex gap-2">
                                         <button
                                             onClick={() => openEditModal(u)}
                                             className="p-2 text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400"
@@ -241,6 +278,15 @@ const DashboardSuperadmin = () => {
                                         >
                                             <Edit size={18} />
                                         </button>
+                                        {u.id !== user.id && ( // Prevent self-deletion
+                                            <button
+                                                onClick={() => handleDeleteClick(u.id)}
+                                                className="p-2 text-gray-500 hover:text-red-600 dark:hover:text-red-400"
+                                                title="Delete User"
+                                            >
+                                                <Trash2 size={18} />
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ))}
@@ -341,6 +387,7 @@ const DashboardSuperadmin = () => {
                                     className="w-full p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
                                 >
                                     <option value="user">User</option>
+                                    <option value="admin">Admin (Guru)</option>
                                     <option value="superadmin">Superadmin</option>
                                 </select>
                             </div>
@@ -350,6 +397,37 @@ const DashboardSuperadmin = () => {
                                 </Button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Confirmation Modal */}
+            {isDeleteModalOpen && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+                    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-sm overflow-hidden p-6 text-center">
+                        <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <Trash2 size={32} />
+                        </div>
+                        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Delete User?</h3>
+                        <p className="text-gray-500 dark:text-gray-400 mb-6">
+                            Are you sure you want to delete this user? This action cannot be undone.
+                        </p>
+                        <div className="flex gap-3">
+                            <Button
+                                variant="secondary"
+                                onClick={() => setIsDeleteModalOpen(false)}
+                                className="flex-1"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                onClick={confirmDeleteUser}
+                                disabled={modalLoading}
+                                className="flex-1 bg-red-600 hover:bg-red-700 text-white"
+                            >
+                                {modalLoading ? 'Deleting...' : 'Delete'}
+                            </Button>
+                        </div>
                     </div>
                 </div>
             )}
